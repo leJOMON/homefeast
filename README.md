@@ -38,6 +38,18 @@ HomeFeast is a full-stack web application that allows customers to discover home
 - Calculate order totals using database meal prices.
 - Update order statuses.
 
+## Screenshots
+
+### Customer Homepage
+![HomeFeast Homepage](screenshots/homepage.png)
+
+### Checkout Page
+![HomeFeast Checkout](screenshots/checkout.png)
+
+### Admin Dashboard
+![HomeFeast Admin Dashboard](screenshots/admin-dashboard.png)
+
+
 ## Technology Stack
 
 | Technology | Purpose |
