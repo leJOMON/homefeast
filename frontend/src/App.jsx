@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react'
 import './App.css'
 
+const API_BASE_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api`
+
 const categories = ['All meals', 'Veg', 'Non-Veg']
 
 function App() {
@@ -24,7 +26,7 @@ function App() {
   useEffect(() => {
     async function fetchMeals() {
       try {
-        const response = await fetch('http://localhost:5000/api/meals')
+        const response = await fetch(`${API_BASE_URL}/meals`)
 
         if (!response.ok) {
           throw new Error(`Request failed with status ${response.status}`)
@@ -86,30 +88,30 @@ function App() {
     setOrderError('')
 
     try {
-      const response = await fetch('http://localhost:5000/api/orders', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          customer,
-          items: cart.map((item) => ({
-            mealId: item.id,
-            quantity: item.quantity,
-          })),
-          selectedPlan,
-        }),
-      })
+      const response = await fetch(`${API_BASE_URL}/orders`, {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+  },
+  body: JSON.stringify({
+    customer,
+    items: cart.map((item) => ({
+      mealId: item.id,
+      quantity: item.quantity,
+    })),
+    selectedPlan,
+  }),
+})
 
-      const data = await response.json()
+const data = await response.json()
 
-      if (!response.ok) {
-        throw new Error(data.message || 'We could not place your order. Please try again.')
-      }
+if (!response.ok) {
+  throw new Error(data.message || 'We could not place your order. Please try again.')
+}
 
-      setOrderNumber(data.order.orderNumber)
-      setCart([])
-      setPanel('confirmation')
+setOrderNumber(data.order.orderNumber)
+setCart([])
+setPanel('confirmation')
     } catch (err) {
       console.error('Error placing order:', err)
       setOrderError(err.message || 'Something went wrong while placing your order.')

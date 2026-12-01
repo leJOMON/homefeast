@@ -1,7 +1,9 @@
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './Admin.css'
 
-const API_URL = 'http://localhost:5000/api/orders'
+const API_BASE_URL = `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api`
+const ORDERS_URL = `${API_BASE_URL}/orders`
 const STATUSES = ['Placed', 'Preparing', 'Delivered', 'Cancelled']
 
 function formatDate(value) {
@@ -22,21 +24,50 @@ function formatCurrency(value) {
 }
 
 function Admin() {
+  const [token, setToken] = useState(
+    () => sessionStorage.getItem('homefeast_admin_token') || ''
+  )
+
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+  const [loginError, setLoginError] = useState('')
+
   const [orders, setOrders] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [updatingOrderId, setUpdatingOrderId] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
 
-  const fetchOrders = useCallback(async () => {
+  const logout = useCallback(() => {
+    sessionStorage.removeItem('homefeast_admin_token')
+    setToken('')
+    setOrders([])
+    setPassword('')
+    setError('')
+    setStatusMessage('')
+    setLoginError('')
+  }, [])
+
+  const fetchOrders = useCallback(async (authToken) => {
     setLoading(true)
     setError('')
 
     try {
-      const response = await fetch(API_URL)
+      const response = await fetch(ORDERS_URL, {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      })
+
       const data = await response.json()
+
+      if (response.status === 401 || response.status === 403) {
+        logout()
+        throw new Error('Your session has expired. Please log in again.')
+      }
 
       if (!response.ok) {
         throw new Error(data.message || 'Could not load orders.')
@@ -53,11 +84,46 @@ function Admin() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [logout])
 
   useEffect(() => {
-    fetchOrders()
-  }, [fetchOrders])
+    if (token) {
+      fetchOrders(token)
+    } else {
+      setLoading(false)
+    }
+  }, [token, fetchOrders])
+
+  async function handleLogin(event) {
+    event.preventDefault()
+
+    setLoginLoading(true)
+    setLoginError('')
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+      })
+
+      const data = await response.json()
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Login failed.')
+      }
+
+      sessionStorage.setItem('homefeast_admin_token', data.token)
+      setToken(data.token)
+      setPassword('')
+    } catch (err) {
+      setLoginError(err.message || 'Unable to log in.')
+    } finally {
+      setLoginLoading(false)
+    }
+  }
 
   const stats = useMemo(() => {
     const revenue = orders
@@ -97,15 +163,21 @@ function Admin() {
     setError('')
 
     try {
-      const response = await fetch(`${API_URL}/${orderId}/status`, {
+      const response = await fetch(`${ORDERS_URL}/${orderId}/status`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ status }),
       })
 
       const data = await response.json()
+
+      if (response.status === 401 || response.status === 403) {
+        logout()
+        throw new Error('Your session has expired. Please log in again.')
+      }
 
       if (!response.ok) {
         throw new Error(data.message || 'Could not update order status.')
@@ -116,6 +188,7 @@ function Admin() {
           order._id === orderId ? data.order : order
         )
       )
+
       setStatusMessage(`Order ${data.order.orderNumber} updated to ${status}.`)
     } catch (err) {
       console.error('Error updating order:', err)
@@ -123,6 +196,108 @@ function Admin() {
     } finally {
       setUpdatingOrderId('')
     }
+  }
+
+  // Admin login screen
+  if (!token) {
+    return (
+      <div className="admin-app">
+        <header className="admin-topbar">
+          <a className="admin-brand" href="/">
+            <span className="admin-brand-icon">H</span>
+            <span>home<span>feast</span></span>
+            <small>ADMIN</small>
+          </a>
+
+          <a className="admin-home-link" href="/">View storefront ↗</a>
+        </header>
+
+        <main
+          className="admin-main"
+          style={{
+            minHeight: '75vh',
+            display: 'grid',
+            placeItems: 'center',
+          }}
+        >
+          <section
+            className="admin-orders-panel"
+            style={{
+              width: '100%',
+              maxWidth: '430px',
+              padding: '32px',
+            }}
+          >
+            <p className="admin-eyebrow">HOMEFEAST CONTROL CENTRE</p>
+            <h1>Admin login</h1>
+            <p className="admin-subtitle">
+              Sign in to manage customer orders.
+            </p>
+
+            {loginError && (
+              <div className="admin-alert admin-alert-error" role="alert">
+                {loginError}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin}>
+              <label style={{ display: 'block', marginTop: '20px' }}>
+                <span>Username</span>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder="Enter admin username"
+                  autoComplete="username"
+                  required
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    padding: '12px',
+                    marginTop: '8px',
+                    border: '1px solid #ccc',
+                    borderRadius: '8px',
+                  }}
+                />
+              </label>
+
+              <label style={{ display: 'block', marginTop: '18px' }}>
+                <span>Password</span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter admin password"
+                  autoComplete="current-password"
+                  required
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    padding: '12px',
+                    marginTop: '8px',
+                    border: '1px solid #ccc',
+                    borderRadius: '8px',
+                  }}
+                />
+              </label>
+
+              <button
+                type="submit"
+                className="admin-refresh-button"
+                disabled={loginLoading}
+                style={{
+                  width: '100%',
+                  marginTop: '24px',
+                  justifyContent: 'center',
+                }}
+              >
+                {loginLoading ? 'Signing in...' : 'Sign in'}
+              </button>
+            </form>
+          </section>
+        </main>
+      </div>
+    )
   }
 
   return (
@@ -135,8 +310,17 @@ function Admin() {
         </a>
 
         <div className="admin-topbar-actions">
-          <span className="admin-live-indicator"><i /> Database connected through API</span>
+          <span className="admin-live-indicator">
+            <i /> Admin session active
+          </span>
           <a className="admin-home-link" href="/">View storefront ↗</a>
+          <button
+            type="button"
+            className="admin-refresh-button"
+            onClick={logout}
+          >
+            Logout
+          </button>
         </div>
       </header>
 
@@ -149,14 +333,31 @@ function Admin() {
               Keep track of customer orders and manage their progress.
             </p>
           </div>
-          <button className="admin-refresh-button" type="button" onClick={fetchOrders} disabled={loading}>
-            <span className={loading ? 'admin-refresh-icon spinning' : 'admin-refresh-icon'}>↻</span>
+
+          <button
+            className="admin-refresh-button"
+            type="button"
+            onClick={() => fetchOrders(token)}
+            disabled={loading}
+          >
+            <span className={loading ? 'admin-refresh-icon spinning' : 'admin-refresh-icon'}>
+              ↻
+            </span>
             {loading ? 'Refreshing...' : 'Refresh orders'}
           </button>
         </section>
 
-        {error && <div className="admin-alert admin-alert-error" role="alert">{error}</div>}
-        {statusMessage && <div className="admin-alert admin-alert-success" role="status">{statusMessage}</div>}
+        {error && (
+          <div className="admin-alert admin-alert-error" role="alert">
+            {error}
+          </div>
+        )}
+
+        {statusMessage && (
+          <div className="admin-alert admin-alert-success" role="status">
+            {statusMessage}
+          </div>
+        )}
 
         <section className="admin-stats" aria-label="Order statistics">
           <article className="admin-stat-card">
@@ -164,16 +365,19 @@ function Admin() {
             <strong>{stats.total}</strong>
             <span className="admin-stat-foot">All recorded orders</span>
           </article>
+
           <article className="admin-stat-card">
             <span className="admin-stat-label">Awaiting preparation</span>
             <strong>{stats.placed}</strong>
             <span className="admin-stat-foot">Currently placed</span>
           </article>
+
           <article className="admin-stat-card">
             <span className="admin-stat-label">Being prepared</span>
             <strong>{stats.preparing}</strong>
             <span className="admin-stat-foot">In the kitchen</span>
           </article>
+
           <article className="admin-stat-card admin-stat-revenue">
             <span className="admin-stat-label">Order value</span>
             <strong>{formatCurrency(stats.revenue)}</strong>
@@ -187,6 +391,7 @@ function Admin() {
               <p className="admin-eyebrow">CUSTOMER ACTIVITY</p>
               <h2>All orders <span>{orders.length}</span></h2>
             </div>
+
             <div className="admin-filters">
               <label className="admin-search">
                 <span>⌕</span>
@@ -197,6 +402,7 @@ function Admin() {
                   placeholder="Search orders or customers"
                 />
               </label>
+
               <select
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value)}
@@ -238,7 +444,10 @@ function Admin() {
                           {order.status}
                         </span>
                       </div>
-                      <strong className="admin-order-total">{formatCurrency(order.total)}</strong>
+
+                      <strong className="admin-order-total">
+                        {formatCurrency(order.total)}
+                      </strong>
                     </div>
 
                     <div className="admin-order-meta">
@@ -261,7 +470,9 @@ function Admin() {
                         <span><strong>Plan:</strong> {order.selectedPlan}</span>
                         <span><strong>Address:</strong> {order.customer?.address || 'Not provided'}</span>
                         {order.customer?.instructions && (
-                          <span><strong>Instructions:</strong> {order.customer.instructions}</span>
+                          <span>
+                            <strong>Instructions:</strong> {order.customer.instructions}
+                          </span>
                         )}
                       </div>
 
@@ -288,7 +499,7 @@ function Admin() {
         </section>
 
         <p className="admin-demo-note">
-          HomeFeast admin demo · Orders and status changes are stored through your backend API.
+          HomeFeast admin · Orders and status changes are protected by admin authentication.
         </p>
       </main>
     </div>

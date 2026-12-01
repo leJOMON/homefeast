@@ -5,6 +5,7 @@ const router = express.Router();
 
 const Meal = require("../models/Meal");
 const Order = require("../models/Order");
+const protectAdmin = require("../middleware/auth");
 
 // POST /api/orders - place a new order
 router.post("/", async (req, res) => {
@@ -110,7 +111,7 @@ router.post("/", async (req, res) => {
 });
 
 // GET /api/orders - retrieve all orders for the admin
-router.get("/", async (req, res) => {
+router.get("/", protectAdmin, async (req, res) => {
   try {
     const orders = await Order.find().sort({ createdAt: -1 });
 
@@ -124,7 +125,7 @@ router.get("/", async (req, res) => {
 });
 
 // PATCH /api/orders/:id/status - update an order's status
-router.patch("/:id/status", async (req, res) => {
+router.patch("/:id/status", protectAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;

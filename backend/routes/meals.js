@@ -2,6 +2,7 @@
 const express = require("express");
 const router = express.Router();
 const Meal = require("../models/Meal");
+const protectAdmin = require("../middleware/auth");
 
 // GET: Retrieve all meals
 router.get("/", async (req, res) => {
@@ -17,7 +18,7 @@ router.get("/", async (req, res) => {
 });
 
 // POST: Add a new meal
-router.post("/", async (req, res) => {
+router.post("/", protectAdmin, async (req, res) => {
   try {
     const newMeal = new Meal(req.body);
     const savedMeal = await newMeal.save();

@@ -8,6 +8,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const mealRoutes = require("./routes/meals");
 const orderRoutes = require("./routes/orders");
+const authRoutes = require("./routes/auth");
 
 // Middleware
 app.use(cors());
@@ -22,6 +23,7 @@ app.get("/", (req, res) => {
 });
 app.use("/api/meals", mealRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/auth", authRoutes);
 
 // Connect to MongoDB
 mongoose
